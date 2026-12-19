@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Lecturer Request Assistant</title>
+  <style>
+    :root{font-family:Inter,system-ui,sans-serif;color:#172033;background:#f3f6fb}
+    body{margin:0}.wrap{max-width:1080px;margin:auto;padding:28px}.card{background:white;border:1px solid #e3e8f1;border-radius:14px;padding:24px;box-shadow:0 8px 24px #17365d12}
+    h1{font-size:28px;margin:0 0 6px}.muted{color:#64748b;margin:0 0 22px}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+    label{display:grid;gap:7px;font-weight:650;font-size:14px}input,select,textarea{box-sizing:border-box;width:100%;border:1px solid #bdc8d8;border-radius:8px;padding:11px;font:inherit;background:white}
+    fieldset{border:1px solid #dce3ed;border-radius:10px;padding:16px;margin-top:18px}.class-row{display:grid;grid-template-columns:1fr 1.2fr .7fr .7fr 1fr;gap:10px;align-items:end}
+    .class-block{padding:12px;border:1px solid #edf0f5;border-radius:8px;margin-top:10px}.actions{display:flex;gap:10px;margin-top:20px}.secondary-actions{margin-top:10px}
+    button{border:0;border-radius:8px;padding:12px 18px;font-weight:700;cursor:pointer}button.primary{background:#315efb;color:white}button.secondary{background:#e8edf5;color:#26324a}button.danger{background:#fff0f0;color:#9a2d2d}
+    .notice{display:none;margin:14px 0;padding:12px;border-radius:8px;background:#fff4d6;color:#744700}.notice.error{background:#ffe7e7;color:#912}.notice.success{background:#def7e5;color:#17682d}
+    .hidden{display:none!important}.availability{font-size:13px;color:#526173;margin-top:8px}.checks{display:flex;gap:18px;flex-wrap:wrap}.checks label{display:flex;align-items:center;gap:7px;font-weight:500}
+    @media(max-width:760px){.grid,.class-row{grid-template-columns:1fr}.wrap{padding:16px}}
+  </style>
+</head>
+<body><main class="wrap"><section class="card">
+  <h1>Lecturer Request Assistant</h1>
+  <p class="muted">Complete the appropriate form. The AI clarification chat opens only when required details are missing or ambiguous.</p>
+  <p><a href="/static/chat.html" style="font-weight:700">Open AI request chat instead</a></p>
+  <div id="notice" class="notice"></div>
+  <form id="requestForm">
+    <div class="grid">
+      <label>Request type
+        <select id="requestType" required>
+          <option value="leave_substitution">Leave + substitution</option>
+          <option value="av_support">AV / classroom support</option>
+          <option value="extra_tutorial">Extra tutorial hours</option>
+        </select>
+      </label>
+      <label>Lecturer name<input id="name" required placeholder="Dr. Meera"></label>
+      <label id="requestDateLabel">Request date<input id="date" type="date" required></label>
+    </div>
+
+    <section id="leaveSection">
+      <div class="grid">
+        <label>Leave duration<select id="leaveDuration"><option value="single">Single day</option><option value="multiple">Multiple days</option></select></label>
+        <label id="leaveToLabel" class="hidden">Leave end date<input id="leaveTo" type="date"></label>
+        <label>Leave type<select id="leaveType"><option value="">Select leave type</option><option value="casual">Casual leave</option><option value="sick">Sick leave</option><option value="medical">Medical leave</option><option value="earned">Earned leave</option><option value="duty">Duty leave</option></select></label>
+      </div>
+      <fieldset><legend>Affected classes</legend><div id="classes"></div><div class="secondary-actions"><button type="button" class="secondary" id="addClass">+ Add another class</button></div></fieldset>
+      <fieldset><legend>Substitute</legend>
+        <label>Assignment<select id="substituteChoice"><option value="">Loading substitutes…</option><option value="hod_assign">HOD to assign substitute</option></select></label>
+        <div id="availability" class="availability"></div>
+      </fieldset>
+    </section>
+
+    <section id="avSection" class="hidden">
+      <div class="grid">
+        <label>Start time<input id="avStart" type="time"></label>
+        <label>End time<input id="avEnd" type="time"></label>
+        <label>Room / location<input id="avRoom" placeholder="LH-204"></label>
+        <label>Support category<select id="avCategory"><option value="">Select support</option><option value="equipment">Equipment</option><option value="technician">Technician</option><option value="equipment_and_technician">Equipment and technician</option><option value="room_support">Room / classroom support</option><option value="fault">Fault / incident</option></select></label>
+      </div>
+      <fieldset><legend>Equipment needed</legend><div class="checks">
+        <label><input type="checkbox" value="projector"> Projector</label>
+        <label><input type="checkbox" value="microphone"> Microphone</label>
+        <label><input type="checkbox" value="camera"> Camera</label>
+        <label><input type="checkbox" value="smartboard"> Smartboard</label>
+      </div></fieldset>
+      <label>Additional details<textarea id="avDetails" rows="3" placeholder="Describe the AV/classroom requirement"></textarea></label>
+    </section>
+
+    <section id="tutorialSection" class="hidden">
+      <div class="grid">
+        <label>Start time<input id="tutorialStart" type="time"></label>
+        <label>End time<input id="tutorialEnd" type="time"></label>
+        <label>Subject / course<input id="tutorialSubject" placeholder="CS301"></label>
+        <label>Semester<input id="tutorialSemester" placeholder="3"></label>
+        <label>Section / batch<input id="tutorialSection" placeholder="A"></label>
+        <label>Room / location<input id="tutorialRoom" placeholder="LH-204"></label>
+        <label>Mode<select id="tutorialMode"><option value="">Select mode</option><option value="offline">Offline</option><option value="online">Online</option><option value="hybrid">Hybrid</option></select></label>
+        <label>Topic / purpose<input id="tutorialTopic" placeholder="Data structures revision"></label>
+      </div>
+    </section>
+
+    <div class="actions"><button class="primary" type="submit">Submit form</button><button class="secondary" type="reset">Clear</button></div>
+  </form>
+</section></main>
+<script>
+const api=(path,options={})=>fetch(path,{headers:{'Content-Type':'application/json'},...options}).then(async r=>{const data=await r.json().catch(()=>({}));if(!r.ok)throw data;return data});
+const notice=document.getElementById('notice');
+function show(text,type=''){notice.textContent=text;notice.className='notice '+type;notice.style.display='block'}
+function normalizeClassTime(value){
+  const match=value.trim().match(/^(\d{1,2})(?::(\d{2}))?\s*(?:-|to)\s*(\d{1,2})(?::(\d{2}))?$/i);
+  if(!match)return value.trim();
+  const [,startHour,startMinute,endHour,endMinute]=match;
+  return `${String(Number(startHour)).padStart(2,'0')}:${startMinute||'00'}-${String(Number(endHour)).padStart(2,'0')}:${endMinute||'00'}`;
+}
+function classTemplate(){
+  const block=document.createElement('div');block.className='class-block';
+  block.innerHTML=`<div class="class-row">
+    <label>Time (from-to)<input class="class-time" placeholder="10:00-11:00"></label>
+    <label>Subject / course<input class="class-subject" placeholder="CS301"></label>
+    <label>Semester<input class="class-semester" placeholder="3"></label>
+    <label>Section<input class="class-section" placeholder="A"></label>
+    <label>Room (optional)<input class="class-room" placeholder="LH-204"></label>
+  </div><div class="secondary-actions"><button type="button" class="danger remove-class">Remove class</button></div>`;
+  block.querySelector('.remove-class').onclick=()=>{if(document.querySelectorAll('.class-block').length>1)block.remove();else show('At least one affected class is required','error')};
+  return block;
+}
+function resetClasses(){document.getElementById('classes').innerHTML='';document.getElementById('classes').append(classTemplate())}
+resetClasses();document.getElementById('addClass').onclick=()=>document.getElementById('classes').append(classTemplate());
+
+async function loadSubstitutes(){
+  const select=document.getElementById('substituteChoice');
+  try{const rows=await api('/api/v1/substitutes');select.innerHTML='<option value="">Select substitute</option>'+rows.map(r=>`<option value="${r.id}">${r.name} — ${r.id}</option>`).join('')+'<option value="hod_assign">HOD to assign substitute</option>'}
+  catch{select.innerHTML='<option value="">Substitute list unavailable</option><option value="hod_assign">HOD to assign substitute</option>'}
+}
+loadSubstitutes();
+
+function showRequestType(){
+  const type=document.getElementById('requestType').value;
+  document.getElementById('leaveSection').classList.toggle('hidden',type!=='leave_substitution');
+  document.getElementById('avSection').classList.toggle('hidden',type!=='av_support');
+  document.getElementById('tutorialSection').classList.toggle('hidden',type!=='extra_tutorial');
+  document.getElementById('requestDateLabel').querySelector('input').setAttribute('aria-label',type==='leave_substitution'?'Leave start date':'Request date');
+  notice.style.display='none';
+}
+document.getElementById('requestType').onchange=showRequestType;
+document.getElementById('leaveDuration').onchange=e=>document.getElementById('leaveToLabel').classList.toggle('hidden',e.target.value!=='multiple');
+showRequestType();
+
+async function checkAvailability(){
+  const substitute=document.getElementById('substituteChoice').value;
+  if(!substitute||substitute==='hod_assign'){document.getElementById('availability').textContent=substitute==='hod_assign'?'HOD will assign an available substitute.':'';return}
+  const date=document.getElementById('date').value;
+  const classes=[...document.querySelectorAll('.class-block')].map(b=>({time:b.querySelector('.class-time').value,subject:b.querySelector('.class-subject').value,semester:b.querySelector('.class-semester').value,section:b.querySelector('.class-section').value,room:b.querySelector('.class-room').value}));
+  if(!date||!classes.some(c=>c.time))return;
+  try{const r=await api('/api/v1/substitutes/check',{method:'POST',body:JSON.stringify({substitute_id:substitute,date,affected_classes:classes})});document.getElementById('availability').textContent=r.available?'Available: no detected timetable conflict.':(r.conflicts||[]).map(c=>c.reason+' '+(c.time||'')).join('; ')||'Availability conflict'}
+  catch{document.getElementById('availability').textContent='Availability could not be checked.'}
+}
+document.getElementById('substituteChoice').onchange=checkAvailability;
+document.getElementById('date').onchange=checkAvailability;
+
+document.getElementById('requestForm').onsubmit=async e=>{
+  e.preventDefault();notice.style.display='none';
+  const type=document.getElementById('requestType').value;
+  const payload={name:document.getElementById('name').value.trim(),date:document.getElementById('date').value};
+  if(type==='leave_substitution'){
+    payload.leave_type=document.getElementById('leaveType').value;
+    payload.leave_duration=document.getElementById('leaveDuration').value;
+    payload.leave_to=payload.leave_duration==='multiple'?document.getElementById('leaveTo').value:'';
+    payload.substitution=document.getElementById('substituteChoice').value;
+    payload.affected_classes=[...document.querySelectorAll('.class-block')].map(b=>({time:normalizeClassTime(b.querySelector('.class-time').value),subject:b.querySelector('.class-subject').value.trim(),semester:b.querySelector('.class-semester').value.trim(),section:b.querySelector('.class-section').value.trim(),room:b.querySelector('.class-room').value.trim()}));
+  }else if(type==='av_support'){
+    payload.start_time=document.getElementById('avStart').value;
+    payload.end_time=document.getElementById('avEnd').value;
+    payload.room=document.getElementById('avRoom').value.trim();
+    payload.support_category=document.getElementById('avCategory').value;
+    payload.equipment=[...document.querySelectorAll('#avSection input[type=checkbox]:checked')].map(x=>x.value);
+    payload.details=document.getElementById('avDetails').value.trim();
+  }else{
+    payload.start_time=document.getElementById('tutorialStart').value;
+    payload.end_time=document.getElementById('tutorialEnd').value;
+    payload.subject=document.getElementById('tutorialSubject').value.trim();
+    payload.semester=document.getElementById('tutorialSemester').value.trim();
+    payload.section=document.getElementById('tutorialSection').value.trim();
+    payload.room=document.getElementById('tutorialRoom').value.trim();
+    payload.mode=document.getElementById('tutorialMode').value;
+    payload.topic=document.getElementById('tutorialTopic').value.trim();
+  }
+  try{
+    const draft=await api('/api/v1/drafts/analyze',{method:'POST',body:JSON.stringify({request_type:type,payload})});
+    if(draft.missing_fields?.length){sessionStorage.setItem('clarificationDraft',JSON.stringify(draft));location.href='/static/chat.html';return}
+    sessionStorage.setItem('reviewDraft',JSON.stringify(draft));location.href='/static/review.html';
+  }catch(error){
+    const detail=error.detail;
+    const message=Array.isArray(detail?.errors)?detail.errors.join(' • '):(typeof detail==='string'?detail:(detail?.missing_fields?'Missing: '+detail.missing_fields.join(', '):'Please check the form and try again.'));
+    show(message,'error');
+  }
+};
+</script></body></html>

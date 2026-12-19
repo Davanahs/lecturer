@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lecturer requests</title>
+<style>
+:root{font-family:Inter,"Segoe UI",system-ui,sans-serif;color:#172033;background:#fff}
+*{box-sizing:border-box}body{margin:0}.app{display:grid;grid-template-columns:280px minmax(0,1fr);height:100vh}
+.sidebar{background:#f7f8fb;border-right:1px solid #e3e8f1;padding:18px;display:flex;flex-direction:column;min-width:0}
+.brand{font-size:18px;font-weight:750;margin:2px 0 18px}.new{border:1px solid #ccd5e3;background:#fff;border-radius:10px;padding:11px;font-weight:700;cursor:pointer;text-align:left}
+.chat-list{margin-top:14px;overflow:auto}.chat-row{display:flex;align-items:center;gap:4px;border-radius:9px}.chat-row.active{background:#e7edfa}.chat-item{border:0;background:transparent;text-align:left;padding:10px 8px 10px 12px;min-width:0;flex:1;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.delete-chat{border:0;background:transparent;color:#7a8495;cursor:pointer;padding:8px;border-radius:7px}.delete-chat:hover{color:#b42318;background:#fee}
+.main{display:flex;flex-direction:column;min-width:0}.top{height:58px;border-bottom:1px solid #e7ebf2;padding:0 24px;display:flex;align-items:center;justify-content:space-between}.top a{text-decoration:none;color:#315efb}.request-actions{display:flex;gap:8px}.request-actions button{border:1px solid #ccd5e3;background:#fff;border-radius:8px;padding:7px 10px;cursor:pointer;font-weight:650}.request-actions .cancel{color:#b42318}
+.messages{flex:1;overflow-y:auto;padding:32px 28px}.message{max-width:920px;margin:14px auto;display:flex}.bubble{padding:12px 16px;border-radius:14px;max-width:78%;white-space:pre-wrap;line-height:1.45;overflow-wrap:anywhere}.assistant{background:#f1f4f8}.user{justify-content:flex-end}.user .bubble{background:#315efb;color:#fff}
+.composer-wrap{max-width:980px;width:100%;margin:0 auto 16px;padding:0 28px}.composer{display:flex;gap:9px;border:1px solid #bdc8d8;border-radius:14px;padding:8px;background:#fff;box-shadow:0 4px 18px rgba(23,32,51,.08)}.composer textarea{flex:1;border:0;resize:none;height:48px;padding:8px;font:inherit;outline:none}.composer button{align-self:end;border:0;border-radius:9px;background:#315efb;color:#fff;padding:0 18px;height:42px;font-weight:700;cursor:pointer}.composer button:disabled{background:#9aa6ba}
+.status{height:18px;color:#64748b;font-size:13px;padding:0 8px 4px}.typing{display:inline-flex;gap:4px;padding:10px 14px}.typing i{width:6px;height:6px;background:#8792a8;border-radius:50%;animation:pulse 1s infinite}.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}@keyframes pulse{50%{transform:translateY(-3px);opacity:.45}}
+@media(max-width:760px){.app{grid-template-columns:1fr}.sidebar{display:none}.messages{padding:20px 16px}.composer-wrap{padding:0 12px}.bubble{max-width:88%}.top{padding:0 12px}}
+</style>
+</head>
+<body><div class="app">
+<aside class="sidebar"><div class="brand">Lecturer requests</div><button class="new" id="newChat">+ New request</button><div class="chat-list" id="chatList"></div></aside>
+<main class="main">
+<div class="top"><a href="/static/index.html">Form view</a><div class="request-actions"><button id="submitApplication">Submit application</button><button class="cancel" id="cancelApplication">Cancel application</button></div></div>
+<div class="messages" id="messages"></div>
+<div class="composer-wrap"><div class="status" id="status"></div><div class="composer"><textarea id="input" rows="2" placeholder="Describe the request you want to make"></textarea><button id="send">Send</button></div></div>
+</main></div>
+<script>
+let sessionId=null;
+const api=async(path,options={})=>{const r=await fetch(path,{headers:{'Content-Type':'application/json'},...options});const d=await r.json().catch(()=>({}));if(!r.ok)throw d;return d};
+const messages=document.getElementById('messages'),status=document.getElementById('status');
+function add(role,text){const row=document.createElement('div');row.className='message '+(role==='user'?'user':'');const bubble=document.createElement('div');bubble.className='bubble '+(role==='user'?'':'assistant');bubble.textContent=text;row.append(bubble);messages.append(row);messages.scrollTop=messages.scrollHeight;return row}
+function typing(){const row=document.createElement('div');row.className='message';row.id='typing';row.innerHTML='<div class="typing assistant"><i></i><i></i><i></i></div>';messages.append(row);messages.scrollTop=messages.scrollHeight}
+async function refreshList(){
+ try{const rows=await api('/api/v1/chat/sessions');const list=document.getElementById('chatList');list.innerHTML='';
+ rows.forEach(r=>{const row=document.createElement('div');row.className='chat-row'+(r.id===sessionId?' active':'');const button=document.createElement('button');button.className='chat-item';button.textContent=r.title||'New request';button.onclick=()=>openChat(r.id);const del=document.createElement('button');del.className='delete-chat';del.textContent='×';del.title='Delete chat';del.onclick=async()=>{if(confirm('Delete this chat and its conversation?')){await api(`/api/v1/chat/sessions/${r.id}`,{method:'DELETE'});if(sessionId===r.id){sessionId=null;messages.innerHTML=''}refreshList()}};row.append(button,del);list.append(row)});
+ }catch{document.getElementById('chatList').textContent='Chats unavailable'}
+}
+async function openChat(id){sessionId=id;messages.innerHTML='';try{const s=await api(`/api/v1/chat/sessions/${id}`);(s.messages||[]).forEach(m=>add(m.role,m.content));refreshList()}catch{add('assistant','Could not load this chat.')}}
+async function newChat(){const s=await api('/api/v1/chat/sessions',{method:'POST'});sessionId=s.id;messages.innerHTML='';add('assistant','What request would you like to make? For example, leave with substitution, AV/classroom support, or extra tutorial hours.');refreshList()}
+document.getElementById('newChat').onclick=newChat;
+async function send(){
+ if(!sessionId){await newChat()}const input=document.getElementById('input');const text=input.value.trim();if(!text)return;add('user',text);input.value='';document.getElementById('send').disabled=true;typing();status.textContent='Checking details…';
+ try{const r=await api(`/api/v1/chat/sessions/${sessionId}/messages`,{method:'POST',body:JSON.stringify({message:text})});document.getElementById('typing')?.remove();add('assistant',r.reply);status.textContent=''}catch{document.getElementById('typing')?.remove();status.textContent='Could not process that message.'}finally{document.getElementById('send').disabled=false}
+}
+document.getElementById('send').onclick=send;
+document.getElementById('input').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}};
+document.getElementById('submitApplication').onclick=async()=>{if(!sessionId){status.textContent='Create or open a request chat first.';return}typing();try{const r=await api(`/api/v1/chat/sessions/${sessionId}/submit`,{method:'POST'});document.getElementById('typing')?.remove();add('assistant',r.message)}catch(e){document.getElementById('typing')?.remove();add('assistant',typeof e.detail==='string'?e.detail:'Please provide the missing application details before submitting.')}}
+document.getElementById('cancelApplication').onclick=async()=>{if(!sessionId){status.textContent='Create or open a request chat first.';return}if(!confirm('Cancel the application in this chat?'))return;try{const r=await api(`/api/v1/chat/sessions/${sessionId}/cancel`,{method:'POST'});add('assistant',r.status==='cancelled'?'The application in this chat has been cancelled.':r.message)}catch{status.textContent='Could not cancel application.'}};
+newChat();
+</script></body></html>

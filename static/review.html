@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Review request</title>
+<style>body{margin:0;font-family:system-ui;background:#f3f6fb;color:#172033}.wrap{max-width:900px;margin:28px auto}.card{background:white;border-radius:14px;padding:24px;box-shadow:0 8px 24px #17365d12}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}.item{background:#f7f9fc;border-radius:8px;padding:12px}.item label{display:block;color:#64748b;font-size:12px;font-weight:700;text-transform:uppercase}.item strong{display:block;margin-top:4px}.class{border:1px solid #e1e7f0;border-radius:8px;padding:12px;margin-top:8px}.actions{display:flex;gap:10px;margin-top:18px}button{border:0;border-radius:8px;padding:12px 18px;font-weight:700;cursor:pointer}.primary{background:#315efb;color:white}.secondary{background:#e8edf5}.notice{display:none;padding:12px;border-radius:8px;background:#fff4d6;margin:12px 0}.notice.error{background:#ffe7e7;color:#912}.notice.success{background:#def7e5;color:#17682d}@media(max-width:700px){.grid{grid-template-columns:1fr}}</style>
+</head><body><main class="wrap"><section class="card"><a href="/">← Back to form</a><h1>Review request</h1><div id="notice" class="notice"></div><div id="summary"></div><div id="availability"></div><div class="actions"><button id="submit" class="primary">Confirm and submit</button><button id="cancel" class="secondary">Cancel</button></div></section></main>
+<script>
+const draft=JSON.parse(sessionStorage.getItem('reviewDraft')||sessionStorage.getItem('clarificationDraft')||'null');
+const summary=document.getElementById('summary');
+const api=(path,options={})=>fetch(path,{headers:{'Content-Type':'application/json'},...options}).then(async r=>{const d=await r.json().catch(()=>({}));if(!r.ok)throw d;return d});
+const escapeHtml=value=>String(value??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function item(label,value){return `<div class="item"><label>${escapeHtml(label)}</label><strong>${escapeHtml(value)}</strong></div>`}
+function render(){
+ if(!draft){summary.textContent='No draft found.';return}
+ const p=draft.payload||{};
+ if(draft.request_type==='av_support'){
+   summary.innerHTML=`<h2>AV / classroom support request</h2><div class="grid">${item('Lecturer',p.name)}${item('Date',p.date)}${item('Time',(p.start_time||'—')+' to '+(p.end_time||'—'))}${item('Room',p.room)}${item('Support',p.support_category)}${item('Equipment',(p.equipment||[]).join(', ')||'None')}${item('Details',p.details||'None')}</div>`;
+   return;
+ }
+ if(draft.request_type==='extra_tutorial'){
+   summary.innerHTML=`<h2>Extra tutorial request</h2><div class="grid">${item('Lecturer',p.name)}${item('Date',p.date)}${item('Time',(p.start_time||'—')+' to '+(p.end_time||'—'))}${item('Subject',p.subject)}${item('Semester',p.semester)}${item('Section / batch',p.section)}${item('Room',p.room)}${item('Mode',p.mode)}${item('Topic / purpose',p.topic)}</div>`;
+   return;
+ }
+ const duration=p.leave_duration==='multiple'?(p.date+' to '+(p.leave_to||'—')):(p.date||'—');
+ summary.innerHTML=`<h2>Leave request</h2><div class="grid">${item('Lecturer',p.name)}${item('Leave type',p.leave_type)}${item('Duration',duration)}${item('Substitute',p.substitution==='hod_assign'?'HOD to assign substitute':p.substitution)}</div>
+ <h2>Affected classes</h2>${(p.affected_classes||[]).map((c,i)=>`<div class="class"><strong>Class ${i+1}</strong><div class="grid">${item('Time',c.time)}${item('Subject',c.subject)}${item('Semester',c.semester)}${item('Section',c.section)}${item('Room',c.room||'Not specified')}</div></div>`).join('')||'<p>No affected classes.</p>'}`;
+}
+render();
+async function check(){
+ if(!draft)return;const p=draft.payload||{};
+ if(p.substitution&&p.substitution!=='hod_assign'){
+  try{const r=await api('/api/v1/substitutes/check',{method:'POST',body:JSON.stringify({substitute_id:p.substitution,date:p.date,affected_classes:p.affected_classes||[]})});document.getElementById('availability').innerHTML=r.available?'<p><strong>Substitute availability:</strong> Available — no detected conflict.</p>':'<p><strong>Substitute availability conflict:</strong> '+escapeHtml((r.conflicts||[]).map(c=>c.reason).join('; '))+'</p>'}catch{}
+ }
+}
+check();
+document.getElementById('submit').onclick=async()=>{
+ if(!draft)return;const notice=document.getElementById('notice');try{const r=await api(`/api/v1/drafts/${draft.id}/submit?idempotency_key=${crypto.randomUUID()}`,{method:'POST'});notice.className='notice success';notice.textContent=`Submitted successfully${r.erp_reference?' — reference '+r.erp_reference:''}.`;notice.style.display='block'}catch(e){notice.className='notice error';notice.textContent=(e.detail?.conflicts?e.detail.conflicts.map(c=>c.reason).join('; '):e.detail)||'Submission failed.';notice.style.display='block'}
+};
+document.getElementById('cancel').onclick=async()=>{await api(`/api/v1/drafts/${draft.id}`,{method:'DELETE'});sessionStorage.clear();location.href='/'};
+</script></body></html>
